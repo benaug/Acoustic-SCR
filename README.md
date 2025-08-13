@@ -17,5 +17,5 @@ https://esajournals.onlinelibrary.wiley.com/doi/full/10.1890/08-1735.1
 
 https://besjournals.onlinelibrary.wiley.com/doi/full/10.1111/j.1365-2664.2009.01731.x
 
-These models use count prior data augmentation for call number only. Could be used for number of individuals as well. 
-https://github.com/benaug/SCR-Count-Prior-Data-Augmentation
+These models use N-prior data augmentation for call number only. Could be used for number of individuals as well. 
+https://github.com/benaug/SCR-N-Prior-Data-Augmentation
