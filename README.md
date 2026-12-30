@@ -25,6 +25,8 @@ Here, we fit spatial capture–recapture (SCR) models for stationary and mobile 
 
 We suggest starting with the stationary Poisson model with known IDs. Open the script in R and run it by section from the repository root. The examples use `nimble`, `coda`, `fields` and `RColorBrewer` and require a C++ compiler configured for R. Each script simulates a data set, plots the observations, initializes and compiles a model, runs the MCMC and compares the estimates with the values used to simulate the data. The [EURING slides](Acoustic%20SPIM%20Euring.pdf) describe earlier work.
 
+In the [interactive animation of mobile callers with unknown IDs](Animations/Mobile-callers.html), you can follow a detected call across MCMC iterations and see how a split or merge changes the estimated number of detected individuals. On GitHub, download the HTML file and open it in a browser, or [watch the shorter GIF](Animations/Mobile-callers-thin.gif). The [animation guide](Animations/README.md) describes how we recorded the draws and made the animation.
+
 ### Which population are we estimating?
 
 An individual can go undetected because it did not call or because the recorders missed all of its calls. Under the Poisson model, abundance $N$ (`N.ind`) includes both types of undetected individuals. The probability of making no calls is determined by the expected number of calls per individual during the survey, $\lambda_C$ (`lambda.C`). For example, if $\lambda_C=10$, this probability is $\exp(-10)$, or about 0.000045.
