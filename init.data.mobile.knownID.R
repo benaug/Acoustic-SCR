@@ -1,65 +1,74 @@
-init.data=function(data=NA,M.s=NA,M.u=NA,inits=NA){
-  #pull out objects used to initialize data
-  xlim <- data$xlim
-  ylim <- data$ylim
-  dB.obs <- data$dB.obs
-  callID.obs <- data$clusterID.obs
-  X <- as.matrix(data$X)
-  #pull out inits
-  psi <- inits$psi
-  
-  #initialize u and s
-  u <- cbind(runif(M.u,xlim[1],xlim[2]),runif(M.u,ylim[1],ylim[2]))
-  #Optimize starting locations given where they are heard
-  idx <- which(rowSums(!is.na(dB.obs))>0) #switch for those actually caught
-  n.u <- length(idx)
-  
-  for(i in 1:n.u){
-    detections <- !is.na(dB.obs[i,])
-    trps <-  matrix(X[detections,1:2],ncol=2,byrow=FALSE)
-    weights <- dB.obs[i,detections]/sum(dB.obs[i,detections]) #weight by received dB
-    if(nrow(trps)>1){
-      u[i,] <- c(sum(trps[,1]*weights),sum(trps[,2]*weights))
-    }else{
-      u[i,] <- trps+rnorm(2,0,0.1) #put some noise in here so they are not directly on top of a trap
-    }
+source("init.data.common.R")
+
+# Start with the detected parents and calls active. z.s and z.u are
+# membership vectors updated by the N-prior and call samplers.
+init.data <- function(data,M.s,M.u){
+  dB.obs <- data$capture$dB.obs
+  callID.obs <- data$capture$clusterID.obs
+  X <- as.matrix(data$constants$X)
+  n.u <- nrow(dB.obs)
+  if(n.u<1 || length(callID.obs)!=n.u || any(rowSums(!is.na(dB.obs))==0))
+    stop("Supply one nonempty detection history per observed call.")
+  if(M.u<=n.u) stop("Raise M.u above the observed call count.")
+  if(any(callID.obs<1 | callID.obs>M.s) || M.s<=length(unique(callID.obs)))
+    stop("Raise M.s and check the individual IDs.")
+
+  u <- matrix(0,M.u,2)
+  for(l in seq_len(n.u)){
+    detected <- !is.na(dB.obs[l,])
+    trps <- X[detected,1:2,drop=FALSE]
+    weights <- dB.obs[l,detected]/sum(dB.obs[l,detected])
+    u[l,] <- colSums(trps*weights)
+    if(nrow(trps)==1) u[l,] <- u[l,]+rnorm(2,0,0.1)
   }
-  s <- cbind(runif(M.s,xlim[1],xlim[2]),runif(M.s,ylim[1],ylim[2]))
-  callID <- rep(NA,M.u)
-  if(M.u<n.u)stop("More observed calls than M.u, raise M.u.")
-  callID[1:n.u] <- callID.obs
-  #then need to adjust s given known ID u inits
-  capID <- unique(callID[1:n.u])
-  if(max(capID)>M.s)stop("More detected inidivuals than M.s, raise M.s.")
-  for(i in capID){
-    u.tmp <- u[which(callID==i),]
-    if(is.matrix(u.tmp)){
-      s[i,] <- colMeans(u.tmp)
-    }else{
-      s[i,] <- u.tmp
-    }
+  s <- matrix(0,M.s,2)
+  for(i in unique(callID.obs)){
+    s[i,] <- colMeans(u[which(callID.obs==i),,drop=FALSE])
+    s[i,1] <- min(max(s[i,1],data$constants$xlim[1]),data$constants$xlim[2])
+    s[i,2] <- min(max(s[i,2],data$constants$ylim[1]),data$constants$ylim[2])
   }
-  callID[(n.u+1):M.u] <- sample(1:M.s,M.u-n.u,replace=TRUE)
-  z.u <- c(rep(1,n.u),rep(0,M.u-n.u))
-  z.s <- rep(0,M.s)
-  z.s[unique(callID[1:n.u])] <- 1
-  Ntarget <- psi*M.s
-  add <- Ntarget-sum(z.s)
-  if(add>0){
-    idx <- which(z.s==0)
-    if(length(idx)==1){
-      z.s[idx] <- 1
-    }else{
-      idx <- sample(idx,add)
-      z.s[idx] <- 1
-    }
+  calls <- tabulate(callID.obs,nbins=M.s)
+  z.s <- as.numeric(calls>0)
+  z.u <- as.numeric(seq_len(M.u)<=n.u)
+  # Inactive call slots need a legal index even when the likelihood is off.
+  callID <- c(callID.obs,rep(1,M.u-n.u))
+  list(z.s=z.s,z.u=z.u,N.ind=sum(z.s),callID=callID,s=s,u=u,calls=calls)
+}
+
+init.data.mobile.knownID <- function(data,M.s,M.u,trim="adaptive",tile.width=NULL,
+                                     radius.cap=NULL,radius.ref=NULL,inits=NULL,fast.obs=TRUE,
+                                     sigma.u=NULL){
+  active <- init.data(data,M.s,M.u)
+  active$s <- init.Dcov(active$s,active$z.s,data$constants$dSS,data$constants$InSS,data$constants$grid)
+
+  # NIMBLE receives a finite placeholder at nondetections and unused call slots.
+  dB <- data$capture$dB.obs
+  zeros <- is.na(dB)
+  dummydB <- 99999
+  dB[zeros] <- dummydB
+  extra <- M.u-nrow(dB)
+  zeros <- rbind(zeros,matrix(TRUE,extra,data$constants$J))
+  dB <- rbind(dB,matrix(dummydB,extra,data$constants$J))
+
+  if(!fast.obs){
+    trim <- "all"
   }
-  calls <- rep(0,M.s)
-  for(i in 1:M.s){
-    if(z.s[i]==1){
-      calls[i] <- sum(callID==i&z.u==1)
-    }
+  d <- data$constants
+  search <- recorder.search(d,trim,tile.width,radius.cap,radius.ref,inits)
+  if(search$constants$sparse.obs){
+    search$constants$nHits <- rowSums(!zeros)
   }
-  out <- list(z.s=z.s,z.u=z.u,callID=callID,s=s,u=u,calls=calls)
-  return(out)
+  b <- c(active,list(zeros=zeros,dB=dB),search)
+  b$Nimdata <- list(dB=dB,z.s=b$z.s,z.u=b$z.u,callID=b$callID)
+  if(!is.null(inits)){
+    #Evaluate a supplied movement start after initializing the known-ID call locations.
+    if(!is.null(sigma.u)){
+      inits$sigma.u <- sigma.u
+    }
+    starts <- acoustic.starts(d,inits,b$N.ind,mean(b$calls[b$z.s==1]))
+    b$constants <- c(list(fast.obs=fast.obs,pivot=starts$pivot,sigma.u.max=10,
+                          M.s=M.s,M.u=M.u,zeros=zeros),acoustic.constants(d),search$constants)
+    b$Niminits <- c(starts$Niminits,list(s=b$s,u=b$u,calls=b$calls))
+  }
+  b
 }

@@ -195,7 +195,7 @@ getxy <- function(x,y,m,space){
   
   #11x11
   if(m==101){
-    y <- 10*spacey
+    y <- 10*space
     x <- 0
   }
   if(m==102) x <- x+space
