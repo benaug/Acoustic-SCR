@@ -1,0 +1,16 @@
+# Keep study scripts, data, fitted models and generated output local.
+/*
+# Track only the validation suite and its documentation.
+!/.gitignore
+!/README.md
+!/REPORT.md
+!/calibrate.R
+!/compare-trimming.R
+!/counts.R
+!/design.R
+!/fit.R
+!/membership.R
+!/partitions.R
+!/plot-split.R
+!/run.R
+!/summarize.R
